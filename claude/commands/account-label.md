@@ -1,3 +1,7 @@
+---
+description: Set or rename the statusline label of a Claude account
+disable-model-invocation: true
+---
 # Set or rename the statusline label of a Claude account
 
 Arguments: $ARGUMENTS (labels use letters, digits, . _ @ -).
