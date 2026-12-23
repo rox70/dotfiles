@@ -355,3 +355,12 @@ account found in:
 just the default. If you add a new command file, re-run `install.sh` (or
 just `claude-<name>` a fresh session — commands are resolved at session
 start) to make it show up everywhere.
+
+A new global account (`claude_account_add`, or `claude-<label>` for a label that
+does not exist yet) also gets the user-level setup of `~/.claude`: `CLAUDE.md`
+is imported, `agents` and each skill are symlinked, and `hooks`, `statusLine`
+and `subagentStatusLine` are copied into its `settings.json`. Login, history,
+memory, plugins, theme and the skills synced from claude.ai stay per account.
+After adding a skill or changing a hook in `~/.claude`, existing accounts need
+it linked or copied: `claude_account_add <label>` again links new skills and
+fills in missing settings, but never overwrites what the account already has.

@@ -196,6 +196,48 @@ claude_account_list() {
   awk '{ printf "%-40s %s\n", $1, ($2 == "" ? "(no label)" : $2) }' "$CLAUDE_ACCOUNT_LABELS"
 }
 
+# _claude_accounts_link_user <profile-dir>: make an extra profile use the
+# user-level setup of the default one (~/.claude), so it is not tied to an
+# account: CLAUDE.md is imported, agents and each skill are symlinked, and
+# hooks and status lines are copied into settings.json (it has no import).
+# Whatever the profile already has is kept. Login, history, memory, plugins,
+# theme and the skills synced from claude.ai stay per account.
+_claude_accounts_link_user() {
+  # In a container link to the shared mount, not to $HOME: the profile is
+  # shared by containers whose users can have different home directories.
+  if [ "$(_claude_accounts_global_root_for)" = /tmp/.claude-accounts ] && [ -d /tmp/.claude-host ]; then
+    _claude_link_src=/tmp/.claude-host
+  else
+    _claude_link_src="$HOME/.claude"
+  fi
+  if [ -f "$_claude_link_src/CLAUDE.md" ] && [ ! -e "$1/CLAUDE.md" ]; then
+    echo '@~/.claude/CLAUDE.md' > "$1/CLAUDE.md"
+  fi
+  if [ -d "$_claude_link_src/agents" ] && [ ! -e "$1/agents" ]; then
+    ln -s "$_claude_link_src/agents" "$1/agents"
+  fi
+  if [ -d "$_claude_link_src/skills" ]; then
+    mkdir -p "$1/skills"
+    find "$_claude_link_src/skills" -mindepth 1 -maxdepth 1 ! -name synced ! -name '.*' \
+      | while IFS= read -r _claude_link_skill; do
+          [ -e "$1/skills/${_claude_link_skill##*/}" ] \
+            || ln -s "$_claude_link_skill" "$1/skills/${_claude_link_skill##*/}"
+        done
+  fi
+  if [ -f "$_claude_link_src/settings.json" ]; then
+    [ -f "$1/settings.json" ] || echo '{}' > "$1/settings.json"
+    if _claude_link_json=$(jq -s '(.[0] | {hooks, statusLine, subagentStatusLine}
+         | with_entries(select(.value != null))) + .[1]' \
+         "$_claude_link_src/settings.json" "$1/settings.json" 2>/dev/null); then
+      printf '%s\n' "$_claude_link_json" > "$1/settings.json"
+    else
+      echo "claude_account_add: hooks and status line not copied to $1/settings.json (jq missing or invalid JSON)" >&2
+    fi
+    unset _claude_link_json
+  fi
+  unset _claude_link_src
+}
+
 # claude_account_add [label] [email]: create a new global account directory
 # and its claude-<label> alias in the current shell (other shells pick it up
 # at startup). The label is prompted for when missing; the email is optional:
@@ -228,6 +270,7 @@ claude_account_add() {
     mkdir -p "$_claude_accounts_root/$_claude_accounts_label/commands"
     cp -R "$HOME/.claude/commands/." "$_claude_accounts_root/$_claude_accounts_label/commands/"
   fi
+  _claude_accounts_link_user "$_claude_accounts_root/$_claude_accounts_label"
   alias "claude-$_claude_accounts_label"="CLAUDE_CONFIG_DIR=\"$_claude_accounts_root/$_claude_accounts_label\" claude"
   [ -n "$_claude_accounts_email" ] && claude_account_label "$_claude_accounts_label" "$_claude_accounts_email"
   echo "Added claude-$_claude_accounts_label -> $_claude_accounts_root/$_claude_accounts_label (run claude-$_claude_accounts_label once to log in${_claude_accounts_email:+ as $_claude_accounts_email})."
